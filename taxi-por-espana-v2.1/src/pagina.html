@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Taxi por España</title>
+<meta name="description" content="Conduce un taxi sobre la foto aérea real de España, con calles, edificios y rutas reales.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@600;800;900&display=swap">
+<style>
+:root{color-scheme:light;--azul:#0b56a8;--noche:#14202b;--rojo:#d6232b;--verde:#19a35b;--blanco:#fffdf8}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:#26343a;color:var(--noche);font:600 16px/1.35 Overpass,"Arial Narrow",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
+h1,h2,p{margin:0}h1,h2{font-weight:900;line-height:1.05}
+svg{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+[hidden]{display:none!important}
+#v{position:fixed!important;inset:0;width:100%;height:100%;background:#cbdce3}
+.maplibregl-ctrl-attrib{font-size:12px!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="v"></div>
+
+<style>
+.senal{background:var(--azul);color:#fff;border-radius:18px;padding:5px;box-shadow:0 14px 34px #0b1d3066}
+.senal>div{border:3px solid #fff;border-radius:14px;padding:18px 16px 14px}
+#menu{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:14px;overflow:auto;touch-action:pan-y}
+#menu .senal{width:min(430px,100%);margin:auto}
+#menu h1{font-size:clamp(38px,11.5vw,52px);letter-spacing:-.02em}
+#menu p{font-size:17px;margin:6px 0 12px}
+.fila{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;text-align:left;font-weight:800;font-size:20px;line-height:1.1;border-top:2px solid #ffffff59;padding:8px 2px}
+.fila svg{width:26px;height:26px;flex:none}
+.fila small{display:block;font-weight:600;font-size:14px;line-height:1.2;margin-top:2px}
+#sigue{background:#fff;color:var(--azul);border-radius:10px;border:0;padding:9px 12px;margin-bottom:8px}
+#carga{height:12px;border:2px solid #fff;border-radius:9px;overflow:hidden}
+#carga i{display:block;height:100%;width:4%;background:#fff}
+#ritmo,.rit{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:2px solid #ffffff59;padding-top:12px;font-weight:800}
+#ritmo div,.rit div{display:flex;gap:6px;flex:none}
+[data-r]{min-height:44px;padding:4px 10px 2px;border-radius:10px;border:2.5px solid #fff;font-weight:900}
+[data-r][aria-pressed=true]{background:#fff;color:var(--azul)}
+.rit{border-color:#d7dde0}.rit [data-r]{border-color:#cfd6da}.rit [data-r][aria-pressed=true]{border-color:var(--azul)}
+#menu .nota{font-size:13px;margin:10px 0 0}
+</style>
+<div id="menu"><div class="senal"><div>
+  <h1>Taxi por España</h1>
+  <p id="lema">Conduce tú por calles y carreteras reales. ¿Desde dónde sales?</p>
+  <div id="carga"><i></i></div>
+  <div id="salidas" hidden></div>
+  <div id="ritmo" hidden><span>3 horas reales son</span><div><button data-r="1">3 min</button><button data-r="2">6 min</button><button data-r="0">Entero</button></div></div>
+  <p class="nota">Fotos aéreas: PNOA, © Instituto Geográfico Nacional (CC BY 4.0). Calles y edificios: © OpenStreetMap, OpenMapTiles y OpenFreeMap. Rutas: OSRM. Relieve: Mapterhorn. Necesita internet.</p>
+</div></div></div>
+
+<style>
+#hud{position:fixed;inset:0;pointer-events:none;padding:10px;display:flex;gap:10px;align-items:flex-start}
+#hud button{pointer-events:auto}
+#izq{flex:1;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+#taxi{background:#0e1418;color:#ff4a3d;border-radius:12px;padding:8px 12px 6px;display:flex;align-items:center;gap:12px;box-shadow:0 4px 12px #0b1d3040}
+#taxi b{font-weight:900;font-size:25px;line-height:1;font-variant-numeric:tabular-nums}
+#taxi small{display:block;color:#c9d3da;font-size:13px;line-height:1.2}
+#luz{font-weight:900;font-size:14px;color:#fff;background:var(--verde);border-radius:7px;padding:6px 8px 4px}
+#luz.oc{background:var(--rojo)}
+#dir{background:var(--azul);color:#fff;border:2.5px solid #fff;border-radius:12px;padding:8px 12px 7px;display:flex;gap:10px;align-items:center;max-width:330px;box-shadow:0 4px 12px #0b1d3040}
+#dir svg{width:32px;height:32px;flex:none;stroke-width:3.2}
+#dir b{display:block;font-weight:800;font-size:18px;line-height:1.1}
+#dir small{font-size:14px;line-height:1.2;display:block;margin-top:2px}
+#pac{height:6px;border-radius:5px;background:#ffffff40;margin-top:5px;overflow:hidden}#pac i{display:block;height:100%;background:#ffd23f}
+#der{display:flex;flex-direction:column;gap:8px;align-items:flex-end;flex:none}
+#mini{width:116px;height:116px;border-radius:50%;border:4px solid #fff;box-shadow:0 4px 12px #0b1d3040;background:#e9dfc6;pointer-events:auto;cursor:pointer;display:block}
+#bts{display:flex;flex-direction:column;gap:8px}
+.rd{width:46px;height:46px;border-radius:50%;background:var(--blanco);color:var(--azul);display:grid;place-items:center;box-shadow:0 3px 10px #0b1d3040}
+.rd svg{width:24px;height:24px}
+#son[aria-pressed=false] .on,#son[aria-pressed=true] .off{display:none}
+#bajo{position:absolute;left:0;right:0;bottom:210px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:0 12px}
+#lugar{background:#fff;border:3px solid var(--noche);border-radius:9px;padding:6px 16px 3px;text-align:center;font-weight:900;font-size:21px;line-height:1.1;box-shadow:0 4px 12px #0b1d3040;transition:opacity .3s}
+#lugar small{display:block;font-weight:600;font-size:14px}
+#aviso{background:#0e1418e6;color:#fff;border-radius:12px;padding:10px 14px 8px;max-width:300px;font-size:16px;box-shadow:0 4px 12px #0b1d3040}
+#aviso.pas{background:#fffdf8;color:var(--noche)}
+#ferri,#volver{background:#ffd23f;border-radius:99px;font-weight:900;padding:14px 22px 11px;box-shadow:0 4px 12px #0b1d3040}
+#vel{position:absolute;right:20px;bottom:178px;font-weight:900;font-size:30px;line-height:1;color:#fff;text-shadow:0 2px 6px #0b1d30b0;text-align:right}
+#vel small{font-size:14px;font-weight:800}
+#joy{position:absolute;left:0;bottom:0;width:48%;height:200px;pointer-events:auto;touch-action:none}
+#joy div{position:absolute;left:26px;bottom:30px;width:128px;height:128px;border-radius:50%;background:#0e141855;border:4px solid #ffffffb0}
+#joy i{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px;border-radius:50%;background:#fffdf8;box-shadow:0 4px 10px #0b1d3066}
+.pd{position:absolute;touch-action:none;font-weight:900;color:#fff;border-radius:20px;display:grid;place-items:center;box-shadow:0 4px 12px #0b1d3050;border:4px solid #ffffffb0!important}
+.pd:active,.pd.on{filter:brightness(1.25);transform:scale(.96)}
+#gas{right:16px;bottom:30px;width:88px;height:134px;background:var(--verde);font-size:20px}
+#fre{right:114px;bottom:30px;width:74px;height:88px;background:var(--rojo);font-size:16px}
+#cla{right:122px;bottom:128px;width:54px;height:46px;background:#0e1418aa;border-radius:16px}
+#cla svg{width:26px;height:26px}
+@media (hover:hover) and (pointer:fine){body:not(.tac) #joy,body:not(.tac) .pd{display:none}body:not(.tac) #bajo{bottom:40px}body:not(.tac) #vel{bottom:26px;font-size:42px}}
+@media (orientation:landscape) and (max-height:560px){#der{flex-direction:row-reverse}#bts{flex-direction:row}#bajo{bottom:16px;left:190px;right:210px}#vel{bottom:172px}#joy{height:180px;width:40%}#mini{width:96px;height:96px}}
+</style>
+<div id="hud" hidden>
+  <div id="izq">
+    <div id="taxi"><div><b id="din">0 €</b><small id="cont">0 pueblos</small></div><span id="luz">LIBRE</span></div>
+    <div id="dir" hidden><svg viewBox="0 0 24 24"><path d="M12 21V4M5 11l7-7 7 7"/></svg><div><b id="dn"></b><small id="dk"></small><div id="pac"><i></i></div></div></div>
+    <div id="aviso" hidden></div>
+  </div>
+  <div id="der">
+    <canvas id="mini" aria-label="Abrir el mapa" role="button"></canvas>
+    <div id="bts">
+      <button class="rd" id="bbus" aria-label="Buscar un pueblo"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button>
+      <button class="rd" id="bgar" aria-label="Garaje"><svg viewBox="0 0 24 24"><path d="M3 16v-3l2.5-6h13L21 13v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 13h18M6 17v2.5M18 17v2.5"/></svg></button>
+      <button class="rd" id="son" aria-label="Sonido" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12"/><path class="off" d="M17 9.5l5 5M22 9.5l-5 5"/></svg></button>
+    </div>
+  </div>
+  <div id="bajo"><button id="volver" hidden>Volver a la carretera</button><div id="lugar" hidden></div></div>
+  <div id="vel"><span id="vn">0</span> <small>km/h</small></div>
+  <div id="joy"><div><i></i></div></div>
+  <button class="pd" id="cla" aria-label="Claxon"><svg viewBox="0 0 24 24"><path d="M3 10v4h4l9 5V5l-9 5zM19.5 9.5a4 4 0 0 1 0 5"/></svg></button>
+  <button class="pd" id="fre">Freno</button>
+  <button class="pd" id="gas"><span id="gt">Gas</span></button>
+</div>
+
+<style>
+.capa{position:fixed;inset:0;background:#0b1d3080;display:flex;align-items:flex-end;justify-content:center;padding:12px}
+.hoja{background:var(--blanco);border-radius:22px;width:min(460px,100%);max-height:88%;padding:18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 14px 40px #0b1d3080}
+.hoja h2{font-size:25px}
+.bt{background:var(--azul);color:#fff;font-weight:900;font-size:18px;border-radius:14px;min-height:52px;padding:8px 16px 5px;flex:1}
+.bt.s{background:#e4e8ea;color:var(--noche)}.bt.v{background:var(--verde)}.bt:disabled{opacity:.45}
+.dos{display:flex;gap:10px}
+.pre{display:flex;gap:18px;justify-content:space-between}.pre b{display:block;font-size:23px;font-weight:900;line-height:1.1}.pre span{font-size:14px}
+#pcara{display:flex;gap:12px;align-items:center;font-size:18px}
+#pcara svg{width:62px;height:62px;flex:none;stroke:none}
+.cab{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.x{width:44px;height:44px;border-radius:50%;background:#e4e8ea;display:grid;place-items:center;flex:none}.x svg{width:20px;height:20px}
+#q{width:100%;border:3px solid var(--azul);border-radius:12px;padding:12px 14px 9px;font-size:18px;background:#fff;user-select:text;-webkit-user-select:text}
+#res,#fl{overflow:auto;touch-action:pan-y;overscroll-behavior:contain;min-height:60px}
+#res button,#fl button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:11px 4px 9px;border-bottom:1px solid #d7dde0;font-weight:800;font-size:18px;align-items:baseline}
+#res small,#fl small{font-size:14px;font-weight:600;color:#50606c;text-align:right}
+.mj{display:flex;align-items:center;gap:12px;border-top:1px solid #d7dde0;padding-top:12px}.mj>div{flex:1}.mj small{display:block;font-size:14px;color:#50606c}.mj .bt{flex:none;min-width:104px;font-size:16px;min-height:46px}
+#libs{display:flex;gap:8px;flex-wrap:wrap}#libs button{width:62px;height:46px;border-radius:12px;border:3px solid #cfd6da}#libs button[aria-pressed=true]{border-color:var(--azul)}
+</style>
+<div class="capa" id="cpas" hidden><div class="hoja"><div id="pcara"></div><h2 id="pd"></h2><div class="pre"><div><b id="pk"></b><span>por carretera</span></div><div><b id="pt"></b><span id="ptj"></span></div><div><b id="pe"></b><span>más propina</span></div></div><div class="dos"><button class="bt s" id="potro">Otro destino</button><button class="bt v" id="psi">¡Suba!</button></div><button class="x" id="pno" aria-label="Ahora no" style="width:100%;border-radius:14px;font-weight:800">Ahora no</button></div></div>
+<div class="capa" id="cbus" hidden style="align-items:flex-start"><div class="hoja"><div class="cab"><h2>Buscar un pueblo</h2><button class="x" data-c aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div><input id="q" type="search" autocomplete="off" placeholder="Chiclana, Vitoria, Sevilla…" aria-label="Nombre del pueblo"><div id="res"></div></div></div>
+<div class="capa" id="cpue" hidden><div class="hoja"><div class="cab"><h2 id="un"></h2><button class="x" data-c aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div><p id="ut"></p><div class="dos"><button class="bt s" id="ua">Aparecer aquí</button><button class="bt" id="ug">Poner en el GPS</button></div></div></div>
+<div class="capa" id="cgar" hidden><div class="hoja"><div class="cab"><h2>Garaje</h2><button class="x" data-c aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div><p id="gd"></p>
+<div class="mj"><div><b>Motor</b><small id="m0t"></small></div><button class="bt" id="m0"></button></div>
+<div class="rit"><span>3 horas reales son</span><div><button data-r="1">3 min</button><button data-r="2">6 min</button><button data-r="0">Entero</button></div></div>
+<div class="mj"><div><b>Ayuda en las curvas</b><small>El taxi sigue la carretera si sueltas el joystick</small></div><button class="bt s" id="ay"></button></div>
+<div><b>Pintura</b><div id="libs" style="margin-top:8px"></div></div></div></div>
+
+<style>
+#cmap{position:fixed;left:12px;right:12px;top:12px;z-index:1;pointer-events:none;display:flex;justify-content:space-between;gap:10px}
+#cmap>*{pointer-events:auto}#cmap .x{background:#fff}
+#mt{background:var(--azul);color:#fff;border:2.5px solid #fff;border-radius:12px;padding:8px 14px 5px;font-weight:800;font-size:17px}
+#mt small{display:block;font-size:14px;font-weight:600}
+.capa{z-index:3}#menu{z-index:2}
+.pin{width:46px;filter:drop-shadow(0 5px 5px #0008);pointer-events:none}.pin svg{display:block;width:46px;height:60px;stroke:none}
+#tapa{position:fixed;inset:0;background:#26343a;z-index:1;transition:opacity .7s;pointer-events:none}
+#fallo{position:fixed;inset:0;z-index:9;background:#0b1d30cc;display:grid;place-items:center;padding:18px}#fallo .hoja{max-width:420px}
+</style>
+<div id="cmap" hidden><div id="mt"></div><button class="x" data-c aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
+<div id="tapa"></div>
+<style>
+#salto{position:fixed;inset:0;z-index:2;background:var(--azul);color:#fff;display:flex;padding:12px;transform:translateY(-101%);transition:transform .3s ease-in;pointer-events:none;visibility:hidden}
+#salto.v{transform:none;visibility:visible}
+#salto>div{flex:1;border:5px solid #fff;border-radius:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;padding:20px}
+#s1{border:4px solid #fff;border-radius:12px;padding:8px 20px 3px;font-weight:900;font-size:34px;line-height:1.1}
+#s2{font-size:clamp(34px,10vw,64px);font-weight:900;line-height:1.05}
+#s3{font-size:22px;font-weight:800}#s4{font-size:19px}
+</style>
+<div id="salto" aria-live="polite"><div><b id="s1"></b><span id="s2"></span><span id="s3"></span><span id="s4"></span></div></div>
+<div id="fallo" hidden><div class="hoja"><h2 id="fh">Ábrelo en el navegador</h2><p id="fp"></p><button class="bt" id="fb">Reintentar</button></div></div>
+
+<script id="pueblos" type="text/plain">
+@@PUEBLOS@@
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
+<script>
+@@JS@@
+</script>
+</body>
+</html>
